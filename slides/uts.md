@@ -14,6 +14,8 @@ title: UTS Sistem Terdistribusi - Kelompok 5
 M. Zaki Marpiansyah (241552010015)
 Denvi Sekartazi Iskandar (241552010020)
 
+STMIK Tazkia - Teknik Informatika
+
 Durasi: 20 menit (15 menit materi + demo)
 
 ---

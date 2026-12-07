@@ -1,6 +1,6 @@
 # Bank Syariah Sejahtera - Microservices + Traceability + Audit Trail
 
-UTS **Sistem Terdistribusi (MITI.504)** - Kelompok 5
+UTS **Sistem Terdistribusi (MITI.504)** - Kelompok 5, Teknik Informatika, STMIK Tazkia
 M. Zaki Marpiansyah (241552010015) & Denvi Sekartazi Iskandar (241552010020)
 
 Satu sistem microservices utuh untuk kasus **bank syariah**: frontend, 5 layanan backend Go
