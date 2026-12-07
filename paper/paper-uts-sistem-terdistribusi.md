@@ -1,6 +1,6 @@
 # Rancang Bangun Sistem Microservices Bank Syariah dengan Traceability Terdistribusi dan Audit Trail Append-Only
 
-**M. Zaki Marpiansyah, Denvi Sekartazi Iskandar**
+**M. Zaki Marpiansyah (241552010015), Denvi Sekartazi Iskandar (241552010020)**
 
 [ISI: Program Studi ..., Fakultas ..., Universitas ..., Kota, Indonesia]
 [ISI: email penulis]
