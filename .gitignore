@@ -1,0 +1,9 @@
+node_modules/
+.next/
+backend/bin/
+*.exe
+build.log
+cookies.txt
+.env
+deploy/**/.env
+.DS_Store

@@ -1,0 +1,93 @@
+# NODE 1 - gateway + frontend + nasabah + rekening + NATS
+# Salin .env.example menjadi .env (isi IP tiap node), lalu:
+#   docker compose up -d --build
+name: bank-uts-node1
+
+x-backend: &backend
+  build:
+    context: ../../backend
+    dockerfile: Dockerfile
+  image: bank-uts/backend:latest
+  restart: unless-stopped
+
+x-pg-health: &pg-health
+  test: ["CMD-SHELL", "pg_isready -U bank"]
+  interval: 5s
+  timeout: 3s
+  retries: 24
+
+services:
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js", "-m", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+
+  postgres-nasabah:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+      POSTGRES_DB: nasabah
+    volumes: ["pg-nasabah:/var/lib/postgresql/data"]
+    healthcheck: *pg-health
+
+  postgres-rekening:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+      POSTGRES_DB: rekening
+    volumes: ["pg-rekening:/var/lib/postgresql/data"]
+    healthcheck: *pg-health
+
+  nasabah:
+    <<: *backend
+    entrypoint: ["/app/bin/nasabah"]
+    environment:
+      APP_PORT: "8101"
+      DATABASE_URL: postgres://bank:bank@postgres-nasabah:5432/nasabah?sslmode=disable
+      NATS_URL: nats://nats:4222
+    ports: ["8101:8101"]
+    depends_on:
+      postgres-nasabah: { condition: service_healthy }
+      nats: { condition: service_started }
+
+  rekening:
+    <<: *backend
+    entrypoint: ["/app/bin/rekening"]
+    environment:
+      APP_PORT: "8102"
+      DATABASE_URL: postgres://bank:bank@postgres-rekening:5432/rekening?sslmode=disable
+      NATS_URL: nats://nats:4222
+      NASABAH_URL: http://${NODE1_IP}:8101
+    ports: ["8102:8102"]
+    depends_on:
+      postgres-rekening: { condition: service_healthy }
+      nats: { condition: service_started }
+
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+    image: bank-uts/frontend:latest
+    restart: unless-stopped
+
+  gateway:
+    image: nginx:1.27-alpine
+    ports: ["8088:80"]
+    environment:
+      NASABAH_UPSTREAM: nasabah:8101
+      REKENING_UPSTREAM: rekening:8102
+      TRANSAKSI_UPSTREAM: ${NODE2_IP}:8103
+      NOTIFIKASI_UPSTREAM: ${NODE2_IP}:8104
+      AUDIT_UPSTREAM: ${NODE3_IP}:8105
+      FRONTEND_UPSTREAM: frontend:3000
+    volumes:
+      - ../../gateway/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on: [frontend, nasabah, rekening]
+
+volumes:
+  pg-nasabah:
+  pg-rekening:

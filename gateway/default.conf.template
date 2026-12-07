@@ -1,0 +1,35 @@
+# Gateway API (nginx). Variabel ${..._UPSTREAM} diisi lewat environment compose.
+# Header X-Request-Id dan X-Actor dari frontend diteruskan ke semua layanan.
+# Upstream disimpan di variabel + resolver Docker agar nginx me-resolve ulang
+# saat container lain dibuat ulang (bukan cache IP selamanya).
+server {
+    listen 80;
+    server_name _;
+    client_max_body_size 8m;
+
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    set $nasabah_upstream     ${NASABAH_UPSTREAM};
+    set $rekening_upstream    ${REKENING_UPSTREAM};
+    set $transaksi_upstream   ${TRANSAKSI_UPSTREAM};
+    set $notifikasi_upstream  ${NOTIFIKASI_UPSTREAM};
+    set $audit_upstream       ${AUDIT_UPSTREAM};
+    set $frontend_upstream    ${FRONTEND_UPSTREAM};
+
+    proxy_http_version 1.1;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Request-Id      $http_x_request_id;
+    proxy_set_header X-Actor           $http_x_actor;
+    proxy_read_timeout 60s;
+
+    location /api/nasabah   { proxy_pass http://$nasabah_upstream; }
+    location /api/rekening  { proxy_pass http://$rekening_upstream; }
+    location /api/transaksi { proxy_pass http://$transaksi_upstream; }
+    location /api/notifikasi{ proxy_pass http://$notifikasi_upstream; }
+    location /api/audit     { proxy_pass http://$audit_upstream; }
+
+    location / { proxy_pass http://$frontend_upstream; }
+}

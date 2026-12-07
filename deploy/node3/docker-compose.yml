@@ -1,0 +1,41 @@
+# NODE 3 - audit trail (+ database sendiri)
+# Salin .env.example menjadi .env (isi IP tiap node), lalu:
+#   docker compose up -d --build
+name: bank-uts-node3
+
+x-backend: &backend
+  build:
+    context: ../../backend
+    dockerfile: Dockerfile
+  image: bank-uts/backend:latest
+  restart: unless-stopped
+
+x-pg-health: &pg-health
+  test: ["CMD-SHELL", "pg_isready -U bank"]
+  interval: 5s
+  timeout: 3s
+  retries: 24
+
+services:
+  postgres-audit:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+      POSTGRES_DB: audit
+    volumes: ["pg-audit:/var/lib/postgresql/data"]
+    healthcheck: *pg-health
+
+  audit:
+    <<: *backend
+    entrypoint: ["/app/bin/audit"]
+    environment:
+      APP_PORT: "8105"
+      DATABASE_URL: postgres://bank:bank@postgres-audit:5432/audit?sslmode=disable
+      NATS_URL: nats://${NODE1_IP}:4222
+    ports: ["8105:8105"]
+    depends_on:
+      postgres-audit: { condition: service_healthy }
+
+volumes:
+  pg-audit:

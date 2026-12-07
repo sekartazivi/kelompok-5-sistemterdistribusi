@@ -1,0 +1,160 @@
+# Demo satu mesin (untuk pengembangan/demo cepat).
+# Untuk syarat 3 node, lihat deploy/node1, node2, node3.
+# Jalankan dari folder deploy:  docker compose up -d --build
+name: bank-uts
+
+x-backend: &backend
+  build:
+    context: ../backend
+    dockerfile: Dockerfile
+  image: bank-uts/backend:latest
+  restart: unless-stopped
+
+x-pg-health: &pg-health
+  test: ["CMD-SHELL", "pg_isready -U bank"]
+  interval: 5s
+  timeout: 3s
+  retries: 24
+
+services:
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js", "-m", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+
+  postgres-nasabah:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+      POSTGRES_DB: nasabah
+    volumes: ["pg-nasabah:/var/lib/postgresql/data"]
+    healthcheck: *pg-health
+
+  postgres-rekening:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+      POSTGRES_DB: rekening
+    volumes: ["pg-rekening:/var/lib/postgresql/data"]
+    healthcheck: *pg-health
+
+  postgres-transaksi:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+      POSTGRES_DB: transaksi
+    volumes: ["pg-transaksi:/var/lib/postgresql/data"]
+    healthcheck: *pg-health
+
+  postgres-notifikasi:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+      POSTGRES_DB: notifikasi
+    volumes: ["pg-notifikasi:/var/lib/postgresql/data"]
+    healthcheck: *pg-health
+
+  postgres-audit:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+      POSTGRES_DB: audit
+    volumes: ["pg-audit:/var/lib/postgresql/data"]
+    healthcheck: *pg-health
+
+  nasabah:
+    <<: *backend
+    entrypoint: ["/app/bin/nasabah"]
+    environment:
+      APP_PORT: "8101"
+      DATABASE_URL: postgres://bank:bank@postgres-nasabah:5432/nasabah?sslmode=disable
+      NATS_URL: nats://nats:4222
+    ports: ["8101:8101"]
+    depends_on:
+      postgres-nasabah: { condition: service_healthy }
+      nats: { condition: service_started }
+
+  rekening:
+    <<: *backend
+    entrypoint: ["/app/bin/rekening"]
+    environment:
+      APP_PORT: "8102"
+      DATABASE_URL: postgres://bank:bank@postgres-rekening:5432/rekening?sslmode=disable
+      NATS_URL: nats://nats:4222
+      NASABAH_URL: http://nasabah:8101
+    ports: ["8102:8102"]
+    depends_on:
+      postgres-rekening: { condition: service_healthy }
+      nats: { condition: service_started }
+
+  transaksi:
+    <<: *backend
+    entrypoint: ["/app/bin/transaksi"]
+    environment:
+      APP_PORT: "8103"
+      DATABASE_URL: postgres://bank:bank@postgres-transaksi:5432/transaksi?sslmode=disable
+      NATS_URL: nats://nats:4222
+      REKENING_URL: http://rekening:8102
+    ports: ["8103:8103"]
+    depends_on:
+      postgres-transaksi: { condition: service_healthy }
+      nats: { condition: service_started }
+
+  notifikasi:
+    <<: *backend
+    entrypoint: ["/app/bin/notifikasi"]
+    environment:
+      APP_PORT: "8104"
+      DATABASE_URL: postgres://bank:bank@postgres-notifikasi:5432/notifikasi?sslmode=disable
+      NATS_URL: nats://nats:4222
+    ports: ["8104:8104"]
+    depends_on:
+      postgres-notifikasi: { condition: service_healthy }
+      nats: { condition: service_started }
+
+  audit:
+    <<: *backend
+    entrypoint: ["/app/bin/audit"]
+    environment:
+      APP_PORT: "8105"
+      DATABASE_URL: postgres://bank:bank@postgres-audit:5432/audit?sslmode=disable
+      NATS_URL: nats://nats:4222
+    ports: ["8105:8105"]
+    depends_on:
+      postgres-audit: { condition: service_healthy }
+      nats: { condition: service_started }
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    image: bank-uts/frontend:latest
+    restart: unless-stopped
+
+  gateway:
+    image: nginx:1.27-alpine
+    ports: ["8088:80"]
+    environment:
+      NASABAH_UPSTREAM: nasabah:8101
+      REKENING_UPSTREAM: rekening:8102
+      TRANSAKSI_UPSTREAM: transaksi:8103
+      NOTIFIKASI_UPSTREAM: notifikasi:8104
+      AUDIT_UPSTREAM: audit:8105
+      FRONTEND_UPSTREAM: frontend:3000
+    volumes:
+      - ../gateway/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on: [frontend, nasabah, rekening, transaksi, notifikasi, audit]
+
+volumes:
+  pg-nasabah:
+  pg-rekening:
+  pg-transaksi:
+  pg-notifikasi:
+  pg-audit:

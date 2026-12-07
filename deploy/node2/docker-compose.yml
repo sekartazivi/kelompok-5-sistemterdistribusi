@@ -1,0 +1,63 @@
+# NODE 2 - transaksi + notifikasi (+ database masing-masing)
+# Salin .env.example menjadi .env (isi IP tiap node), lalu:
+#   docker compose up -d --build
+name: bank-uts-node2
+
+x-backend: &backend
+  build:
+    context: ../../backend
+    dockerfile: Dockerfile
+  image: bank-uts/backend:latest
+  restart: unless-stopped
+
+x-pg-health: &pg-health
+  test: ["CMD-SHELL", "pg_isready -U bank"]
+  interval: 5s
+  timeout: 3s
+  retries: 24
+
+services:
+  postgres-transaksi:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+      POSTGRES_DB: transaksi
+    volumes: ["pg-transaksi:/var/lib/postgresql/data"]
+    healthcheck: *pg-health
+
+  postgres-notifikasi:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+      POSTGRES_DB: notifikasi
+    volumes: ["pg-notifikasi:/var/lib/postgresql/data"]
+    healthcheck: *pg-health
+
+  transaksi:
+    <<: *backend
+    entrypoint: ["/app/bin/transaksi"]
+    environment:
+      APP_PORT: "8103"
+      DATABASE_URL: postgres://bank:bank@postgres-transaksi:5432/transaksi?sslmode=disable
+      NATS_URL: nats://${NODE1_IP}:4222
+      REKENING_URL: http://${NODE1_IP}:8102
+    ports: ["8103:8103"]
+    depends_on:
+      postgres-transaksi: { condition: service_healthy }
+
+  notifikasi:
+    <<: *backend
+    entrypoint: ["/app/bin/notifikasi"]
+    environment:
+      APP_PORT: "8104"
+      DATABASE_URL: postgres://bank:bank@postgres-notifikasi:5432/notifikasi?sslmode=disable
+      NATS_URL: nats://${NODE1_IP}:4222
+    ports: ["8104:8104"]
+    depends_on:
+      postgres-notifikasi: { condition: service_healthy }
+
+volumes:
+  pg-transaksi:
+  pg-notifikasi:
